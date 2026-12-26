@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YOLO 数据集处理工具</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div id="app" class="hidden">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">Y</div>
+      <div>
+        <div class="brand-name">Box Studio</div>
+        <div class="brand-sub">YOLO 数据集处理</div>
+      </div>
+    </div>
+
+    <div class="ds-card">
+      <div class="ds-name" id="dsName">未加载</div>
+      <div class="ds-path" id="dsPath">—</div>
+      <div class="ds-meta" id="dsMeta"></div>
+      <button class="btn tiny ds-switch" id="btnDatasets">切换数据集</button>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">类别筛选</div>
+      <div id="classList" class="class-list"></div>
+    </div>
+
+    <div class="sec hidden" id="splitSec">
+      <div class="sec-title">数据划分</div>
+      <div id="splitList" class="flag-list"></div>
+    </div>
+
+    <div class="sec">
+      <button id="showExcluded" class="flag-item" type="button" aria-pressed="false"
+              title="点击查看或退出已排除列表">
+        <span class="cls-dot"></span>
+        <span class="cls-name">已排除</span>
+        <span class="cls-num" id="excludedCount">0</span>
+      </button>
+    </div>
+
+    <div class="sec">
+      <div class="sec-title">操作历史 <span class="hint">Ctrl+Z 撤销</span></div>
+      <div id="opList" class="op-list"><div class="muted">暂无操作</div></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="title">
+        <h1 id="viewTitle">全部图片</h1>
+        <span class="count-pill" id="countPill">0 张</span>
+      </div>
+      <div class="actions">
+        <button class="btn ghost" id="btnRescan" title="重新扫描数据集">重新扫描</button>
+        <button class="btn ghost" id="btnUndo" title="撤销上一次改动">撤销</button>
+        <button class="btn ghost" id="btnRemap">批量改类</button>
+        <button class="btn primary" id="btnExport">导出 YOLO</button>
+        <button class="icon-btn gear" id="btnInferSet" title="模型推理设置（权重 / 阈值 / 设备）">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+            <rect x="7.2" y="7.2" width="9.6" height="9.6" rx="2.2"
+              fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="10.4" y="10.4" width="3.2" height="3.2" rx=".8"
+              fill="none" stroke="currentColor" stroke-width="1.3"/>
+            <path d="M9.6 3.4v3.2M14.4 3.4v3.2M9.6 17.4v3.2M14.4 17.4v3.2
+                     M3.4 9.6h3.2M3.4 14.4h3.2M17.4 9.6h3.2M17.4 14.4h3.2"
+              stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="icon-btn gear" id="btnKeys" title="快捷键设置">
+          <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M19.2 13.1a7.6 7.6 0 000-2.2l2-1.5-2-3.4-2.3 1a7.5 7.5 0 00-1.9-1.1L14.6 3.2H9.4L9 5.9c-.7.3-1.3.6-1.9 1.1l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 000 2.2l-2 1.6 2 3.4 2.3-1c.6.5 1.2.8 1.9 1.1l.4 2.7h5.2l.4-2.7c.7-.3 1.3-.6 1.9-1.1l2.3 1 2-3.4-2-1.6z"
+              fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24" width="15" height="15"><path d="M10 4a6 6 0 104.47 10.03l4.25 4.25 1.41-1.41-4.25-4.25A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z" fill="currentColor"/></svg>
+        <input id="searchInput" placeholder="搜索文件名…">
+      </div>
+      <div class="legend" id="legend"></div>
+      <div class="pager-inline">
+        <span class="kbd-hint" id="gridHint">悬停图片按 <kbd>X</kbd> 排除</span>
+        <button class="btn tiny hidden" id="btnRestoreAll" title="把当前筛选结果里的排除标记全部取消">全部恢复</button>
+        <button class="btn tiny" id="prevPage">上一页</button>
+        <span id="pageInfo">1 / 1</span>
+        <button class="btn tiny" id="nextPage">下一页</button>
+      </div>
+    </div>
+
+    <div class="grid-wrap">
+      <div id="grid" class="grid"></div>
+      <div id="empty" class="empty hidden">没有符合条件的图片</div>
+    </div>
+  </main>
+</div>
+
+<!-- 单图检视 -->
+<div id="viewer" class="overlay hidden">
+  <div class="viewer-head">
+    <div class="vh-left">
+      <button class="icon-btn" id="vClose" title="关闭 (Esc)">✕</button>
+      <span class="vh-name" id="vName"></span>
+      <span class="tag" id="vTag"></span>
+      <span class="tag tag-exc hidden" id="vExcTag">已排除 · 不导出</span>
+      <span class="tag sel-hud hidden" id="selHud"></span>
+    </div>
+    <div class="vh-mid">
+      <button class="btn tiny on" id="vSelect" title="选择 / 拖动框；拖拽空白处框选多个">选择</button>
+      <button class="btn tiny" id="vDraw" title="画新框 (N)">画框 <kbd>N</kbd></button>
+      <button class="btn tiny infer" id="vInfer" title="用当前权重对这张图推理一次 (I)">
+        <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" style="vertical-align:-2px">
+          <path d="M12 3.5l2.3 4.9 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2L4.5 9.1l5.2-.7z"
+            fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        推理 <kbd>I</kbd>
+      </button>
+      <span class="draw-hint hidden" id="vDrawClass"></span>
+    </div>
+    <div class="vh-right">
+      <button class="btn tiny" id="vExclude" title="标记排除：导出时跳过，原图不删 (X)">排除 <kbd>X</kbd></button>
+      <button class="btn tiny" id="vPrev">← 上一张</button>
+      <button class="btn tiny" id="vNext">下一张 →</button>
+    </div>
+  </div>
+
+  <div class="pred-bar hidden" id="predBar">
+    <span class="pb-badge">模型预测</span>
+    <span class="pb-text" id="pbText">—</span>
+    <span class="pb-warn hidden" id="pbWarn"></span>
+    <div class="spacer"></div>
+    <button class="btn tiny primary" id="pbApply" title="用预测框替换这张图的全部框并写盘（可撤销）">
+      采纳为标注 <kbd>A</kbd>
+    </button>
+    <button class="btn tiny" id="pbClear" title="清除预测预览 (C)">清除 <kbd>C</kbd></button>
+  </div>
+
+  <div class="viewer-body">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="canvas"></canvas>
+      <div class="zoom-hud" id="zoomHud">100%</div>
+    </div>
+
+    <aside class="inspector">
+      <div class="ins-sec">
+        <div class="ins-title">整图改类</div>
+        <div class="class-grid" id="wholeClassGrid"></div>
+        <div class="ins-tip">把这张图里所有框改成同一类</div>
+      </div>
+
+      <div class="ins-sec">
+        <div class="ins-title">检测框 <span class="badge" id="boxCount">0</span></div>
+        <div class="box-list" id="boxList"></div>
+      </div>
+
+      <div class="ins-sec hidden" id="modelSec">
+        <div class="ins-title">模型体检 <span class="badge" id="modelLevel">—</span></div>
+        <div id="modelBody"></div>
+      </div>
+
+      <div class="ins-sec">
+        <div class="ins-title">快捷键 <span class="hint" id="keysHint">右上角齿轮可改</span></div>
+        <div class="keys" id="keysHelp"></div>
+      </div>
+
+      <div class="ins-sec" id="issueBox"></div>
+    </aside>
+  </div>
+</div>
+
+<!-- 批量改类 -->
+<div id="remapModal" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>按规则批量改类</h2>
+      <button class="icon-btn" id="rClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>作用范围 · 类别目录</label>
+        <select id="rScope"></select>
+      </div>
+      <div class="field">
+        <label>作用范围 · 附加条件</label>
+        <select id="rFlag">
+          <option value="">不限制</option>
+          <option value="cross">仅"与目录类别不符"的图</option>
+          <option value="any">仅有问题的图</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>把哪些类别（可多选）</label>
+        <div class="chips" id="rFrom"></div>
+      </div>
+      <div class="field">
+        <label>改成</label>
+        <select id="rTo"></select>
+      </div>
+
+      <div class="preview" id="rPreview">
+        <div class="muted">选择条件后点击「预览影响范围」</div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="rPreviewBtn">预览影响范围</button>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="rCancel">取消</button>
+      <button class="btn danger" id="rApply" disabled>确认执行</button>
+    </div>
+  </div>
+</div>
+
+<!-- 导出 -->
+<div id="exportModal" class="overlay hidden">
+  <div class="modal narrow">
+    <div class="modal-head">
+      <h2>导出为标准 YOLO 数据集</h2>
+      <button class="icon-btn" id="eClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>输出目录</label>
+        <input id="eOut" type="text">
+        <div class="ins-tip">已存在的同名文件会被跳过，不会覆盖原数据集</div>
+      </div>
+      <div class="field row">
+        <div><label>train</label><input id="eTrain" type="number" step="0.05" min="0" max="1"></div>
+        <div><label>val</label><input id="eVal" type="number" step="0.05" min="0" max="1"></div>
+        <div><label>test</label><input id="eTest" type="number" step="0.05" min="0" max="1"></div>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" id="eEmpty" checked> 包含无标注图片（负样本）</label>
+      </div>
+      <div class="ins-tip" id="eExcludeTip"></div>
+      <div id="eResult" class="preview"></div>
+    </div>
+    <div class="modal-foot">
+      <div class="spacer"></div>
+      <button class="btn ghost" id="eCancel">取消</button>
+      <button class="btn primary" id="eStart">开始导出</button>
+    </div>
+  </div>
+</div>
+
+<!-- 快捷键设置 -->
+<div id="keysModal" class="overlay hidden">
+  <div class="modal narrow">
+    <div class="modal-head">
+      <h2>快捷键设置</h2>
+      <button class="icon-btn" id="kClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="ins-tip" style="margin-bottom:10px">
+        点右侧按键格后按下新键即可改。设置存在本机浏览器里，重启软件后仍然生效。
+      </div>
+      <div id="kmList" class="km-list"></div>
+      <div class="km-err hidden" id="kmErr"></div>
+      <div class="ins-tip" style="margin-top:10px">
+        <kbd>Shift</kbd>+类别键 = 整图改类　<kbd>Alt</kbd>+方向键 = 微调　<kbd>Esc</kbd> 关弹窗　滚轮缩放 / 双击复位 —— 这几组是固定组合。
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="kmReset">恢复默认</button>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="kCancel">取消</button>
+      <button class="btn primary" id="kSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 模型推理设置 -->
+<div id="inferModal" class="overlay hidden">
+  <div class="modal">
+    <div class="modal-head">
+      <h2>模型推理设置</h2>
+      <button class="icon-btn" id="iClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>权重路径</label>
+        <div class="row-inline">
+          <input id="iWeights" type="text" spellcheck="false"
+                 placeholder="…\runs\detect\train\weights\best.pt">
+          <button class="btn tiny" id="iBrowse">浏览…</button>
+        </div>
+        <div class="ins-tip" id="iWeightsTip">支持 .pt / .pth / .onnx / .engine</div>
+      </div>
+
+      <div class="field">
+        <label>最近使用 <span class="hint">点一下即可填回路径</span></label>
+        <div id="iHistory" class="hist-list"><div class="muted">还没有用过权重</div></div>
+      </div>
+
+      <div class="field row">
+        <div>
+          <label>推理设备</label>
+          <select id="iDevice">
+            <option value="auto">自动（有 GPU 用 GPU）</option>
+            <option value="0">GPU 0</option>
+            <option value="cpu">CPU</option>
+          </select>
+        </div>
+        <div>
+          <label>推理尺寸 imgsz</label>
+          <input id="iImgsz" type="number" min="128" max="2048" step="32">
+        </div>
+      </div>
+
+      <div class="field row">
+        <div>
+          <label>置信度 conf <em class="rng-val" id="iConfV">0.25</em></label>
+          <input id="iConf" type="range" min="0.05" max="0.95" step="0.01">
+        </div>
+        <div>
+          <label>NMS IoU <em class="rng-val" id="iIouV">0.45</em></label>
+          <input id="iIou" type="range" min="0.05" max="0.95" step="0.01">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>推理环境（Python 解释器）</label>
+        <select id="iPython"></select>
+        <div class="ins-tip" id="iPyTip">自动挑选装了 torch + ultralytics 的解释器</div>
+      </div>
+
+      <div class="preview" id="iStatus"></div>
+      <div class="ins-tip">
+        「测试推理」会先保存上面的设置，再用当前列表第一张（或正在看的这张）跑一次，不写标签。
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="iTest">测试推理</button>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="iCancel">取消</button>
+      <button class="btn primary" id="iSave">保存并加载</button>
+    </div>
+  </div>
+</div>
+
+<!-- 权重文件浏览 -->
+<div id="fsModal" class="overlay hidden">
+  <div class="modal narrow">
+    <div class="modal-head">
+      <h2 id="fsTitle">选择数据集根目录</h2>
+      <button class="icon-btn" id="fsClose">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="row-inline" style="margin-bottom:10px">
+        <button class="btn tiny" id="fsUp">↑ 上一级</button>
+        <input id="fsPath" aria-label="目录路径" placeholder="粘贴目录路径或在下方浏览" type="text" spellcheck="false">
+        <button class="btn tiny" id="fsGo">转到</button>
+      </div>
+      <div class="fs-list" id="fsList"></div>
+      <div class="ins-tip" id="fsTip" role="status"></div>
+    </div>
+    <div class="modal-foot">
+      <div class="spacer"></div>
+      <button class="btn ghost" id="fsCancel">取消</button>
+      <button class="btn primary" id="fsOpen">打开数据集</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
